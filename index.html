@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b2430">
+<title>Chasseur de briques</title>
+<style>
+  :root{
+    --bg:#eef1f4; --card:#ffffff; --ink:#1b2430; --muted:#5d6b7c; --line:#d5dbe2;
+    --brand:#ffd500; --hit:#e6007e; --ok:#1f8a4c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--ink);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+  header h1{font-size:18px;margin:0;flex:1}
+  header button{background:none;border:0;color:#fff;font-size:15px;padding:6px 8px}
+  .stud{width:22px;height:22px;border-radius:50%;background:var(--brand);box-shadow:inset 0 -3px 0 rgba(0,0,0,.2)}
+  main{max-width:640px;margin:0 auto;padding:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  label{display:block;font-weight:600;margin-bottom:6px}
+  input[type=text],input[type=search]{width:100%;font-size:18px;padding:12px;border:1px solid var(--line);border-radius:8px}
+  button.big{display:block;width:100%;font-size:18px;font-weight:700;padding:14px;border:0;border-radius:10px;background:var(--brand);color:var(--ink);margin-top:10px}
+  button.big.alt{background:var(--ink);color:#fff}
+  button.big:disabled{opacity:.5}
+  .muted{color:var(--muted);font-size:14px}
+  .err{color:#b3261e;font-weight:600}
+  .row{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:0}
+  .row img{width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px;flex:none}
+  .row .info{flex:1;min-width:0}
+  .row .name{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.3);vertical-align:-1px;margin-right:4px}
+  .count{font-weight:700;white-space:nowrap}
+  .done{opacity:.45}
+  .done .count{color:var(--ok)}
+  .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0}
+  .bar i{display:block;height:100%;background:var(--ok)}
+  .stage{position:relative;margin-top:10px}
+  .stage canvas{width:100%;border-radius:10px;display:block;background:#ddd}
+  .hint{margin:8px 0 0}
+  .hidden{display:none}
+  .cols{display:flex;gap:8px;align-items:center;margin-top:10px}
+  .cols select{font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--line)}
+  .target{display:flex;gap:12px;align-items:center}
+  .target img{width:84px;height:84px;object-fit:contain;background:#fff;border-radius:10px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <div class="stud"></div>
+  <h1 id="title">Chasseur de briques</h1>
+  <button id="btnBack" class="hidden">← Liste</button>
+  <button id="btnReset" class="hidden">Autre kit</button>
+</header>
+<main>
+
+  <!-- Écran 1 : choisir le kit -->
+  <section id="screenSet">
+    <div class="card">
+      <label for="setNum">Numéro du kit</label>
+      <input id="setNum" type="text" inputmode="numeric" placeholder="ex. 75192">
+      <p class="muted">Le numéro est imprimé sur la boîte et sur le plan de montage (4 à 6 chiffres).</p>
+      <button id="btnLoad" class="big">Charger la liste des pièces</button>
+      <p id="loadMsg" class="muted"></p>
+    </div>
+  </section>
+
+  <!-- Écran 2 : liste des pièces -->
+  <section id="screenList" class="hidden">
+    <div class="card">
+      <div id="setName" style="font-weight:700"></div>
+      <div class="bar"><i id="barFill" style="width:0"></i></div>
+      <div id="progress" class="muted"></div>
+      <input id="filter" type="search" placeholder="Filtrer (nom, couleur, référence)" style="margin-top:10px;font-size:16px">
+      <label style="margin-top:10px;font-weight:400"><input id="hideDone" type="checkbox"> Cacher les pièces déjà complètes</label>
+    </div>
+    <div class="card" id="partList"></div>
+  </section>
+
+  <!-- Écran 3 : recherche d'une pièce -->
+  <section id="screenFind" class="hidden">
+    <div class="card">
+      <div class="target">
+        <img id="tImg" alt="">
+        <div>
+          <div id="tName" style="font-weight:700"></div>
+          <div id="tColor" class="muted"></div>
+          <div id="tCount" class="count"></div>
+        </div>
+      </div>
+      <div class="cols">
+        <span class="muted">Découpage :</span>
+        <select id="grid">
+          <option value="3">3 × 3 (grosses pièces)</option>
+          <option value="4" selected>4 × 4</option>
+          <option value="5">5 × 5</option>
+          <option value="6">6 × 6 (petites pièces)</option>
+        </select>
+      </div>
+      <input id="file" type="file" accept="image/*" capture="environment" class="hidden">
+      <button id="btnPhoto" class="big">📷 Photographier mon bac</button>
+      <p class="muted hint">Étale les pièces de cette couleur sur un drap uni, en une seule couche, avec une bonne lumière.</p>
+    </div>
+    <div class="card hidden" id="resultCard">
+      <div id="scanMsg" style="font-weight:600"></div>
+      <div class="bar"><i id="scanBar" style="width:0;background:var(--hit)"></i></div>
+      <div class="stage"><canvas id="canvas"></canvas></div>
+      <button id="btnFound" class="big alt hidden">J'ai trouvé la pièce (+1)</button>
+    </div>
+  </section>
+
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+
+let state = store.get("lego_state", null); // { setNum, setName, parts:[...], found:{key:n} }
+let current = null;                         // pièce ouverte
+let scanId = 0;                             // pour annuler un scan en cours
+
+function show(name){
+  for (const s of ["screenSet","screenList","screenFind"]) $(s).classList.toggle("hidden", s !== name);
+  $("btnBack").classList.toggle("hidden", name !== "screenFind");
+  $("btnReset").classList.toggle("hidden", name !== "screenList");
+  $("title").textContent = name === "screenFind" ? "Recherche d'une pièce" : "Chasseur de briques";
+  window.scrollTo(0,0);
+}
+const keyOf = p => p.id;
+
+/* ---------- Écran 1 : charger un kit ---------- */
+$("btnLoad").onclick = async () => {
+  let num = $("setNum").value.trim();
+  if (!num) { $("loadMsg").innerHTML = '<span class="err">Écris le numéro du kit.</span>'; return; }
+  if (!num.includes("-")) num += "-1";
+  $("btnLoad").disabled = true;
+  $("loadMsg").textContent = "Chargement…";
+  try {
+    const info = await api(`/api/v3/lego/sets/${num}/`);
+    let parts = [], next = `/api/v3/lego/sets/${num}/parts/?page_size=1000&inc_part_details=1`;
+    while (next){
+      const page = await api(next);
+      parts = parts.concat(page.results);
+      next = page.next ? page.next.replace("https://rebrickable.com","") : null;
+    }
+    parts = parts.filter(p => !p.is_spare).map(p => ({
+      id: p.id,
+      num: p.part.part_num,
+      name: p.part.name,
+      img: p.part.part_img_url || p.element_id && "",
+      color: p.color.name,
+      rgb: p.color.rgb,
+      qty: p.quantity,
+      alt: [p.part.part_num, ...((p.part.external_ids && p.part.external_ids.BrickLink) || [])].map(s => String(s).toLowerCase())
+    }));
+    parts.sort((a,b) => a.color.localeCompare(b.color) || a.name.localeCompare(b.name));
+    state = { setNum: num, setName: info.name, parts, found: {} };
+    store.set("lego_state", state);
+    openList();
+  } catch (e) {
+    $("loadMsg").innerHTML = `<span class="err">${e.message}</span>`;
+  } finally { $("btnLoad").disabled = false; }
+};
+
+async function api(path){
+  const r = await fetch("/api/rebrickable?path=" + encodeURIComponent(path));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 404 ? "Kit introuvable. Vérifie le numéro." : (j.error || j.detail || "Erreur " + r.status));
+  return j;
+}
+
+/* ---------- Écran 2 : liste ---------- */
+function openList(){
+  $("setName").textContent = `${state.setNum} · ${state.setName}`;
+  renderList(); show("screenList");
+}
+$("btnReset").onclick = () => {
+  if (confirm("Quitter ce kit ? Ta progression sera effacée.")) { localStorage.removeItem("lego_state"); state = null; show("screenSet"); }
+};
+$("filter").oninput = renderList;
+$("hideDone").onchange = renderList;
+
+function renderList(){
+  const q = $("filter").value.trim().toLowerCase();
+  const hide = $("hideDone").checked;
+  let have = 0, total = 0;
+  const box = $("partList"); box.innerHTML = "";
+  for (const p of state.parts){
+    const n = state.found[keyOf(p)] || 0;
+    have += Math.min(n, p.qty); total += p.qty;
+    const done = n >= p.qty;
+    if (hide && done) continue;
+    if (q && !(`${p.name} ${p.color} ${p.num}`.toLowerCase().includes(q))) continue;
+    const row = document.createElement("div");
+    row.className = "row" + (done ? " done" : "");
+    row.innerHTML = `<img loading="lazy" src="${p.img || ""}" alt="">
+      <div class="info"><div class="name">${esc(p.name)}</div>
+      <div class="muted"><span class="dot" style="background:#${p.rgb}"></span>${esc(p.color)} · réf. ${esc(p.num)}</div></div>
+      <div class="count">${n}/${p.qty}</div>`;
+    row.onclick = () => openFind(p);
+    box.appendChild(row);
+  }
+  if (!box.children.length) box.innerHTML = '<p class="muted">Aucune pièce à afficher.</p>';
+  $("progress").textContent = `${have} pièces trouvées sur ${total}`;
+  $("barFill").style.width = total ? (100*have/total) + "%" : "0";
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- Écran 3 : recherche ---------- */
+$("btnBack").onclick = () => { scanId++; renderList(); show("screenList"); };
+
+function openFind(p){
+  current = p; scanId++;
+  $("tImg").src = p.img || "";
+  $("tName").textContent = p.name;
+  $("tColor").innerHTML = `<span class="dot" style="background:#${p.rgb}"></span>${esc(p.color)} · réf. ${esc(p.num)}`;
+  refreshCount();
+  $("resultCard").classList.add("hidden");
+  $("btnFound").classList.add("hidden");
+  show("screenFind");
+}
+function refreshCount(){
+  const n = state.found[keyOf(current)] || 0;
+  $("tCount").textContent = `Trouvées : ${n} / ${current.qty}`;
+}
+$("btnFound").onclick = () => {
+  const k = keyOf(current);
+  state.found[k] = (state.found[k] || 0) + 1;
+  store.set("lego_state", state);
+  refreshCount();
+  if (navigator.vibrate) navigator.vibrate(30);
+};
+$("btnPhoto").onclick = () => $("file").click();
+$("file").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (f) await scan(f);
+};
+
+async function loadBitmap(file){
+  if (window.createImageBitmap){
+    try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch {}
+  }
+  return await new Promise((res, rej) => {
+    const img = new Image(); img.onload = () => res(img); img.onerror = rej;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function scan(file){
+  const my = ++scanId;
+  $("resultCard").classList.remove("hidden");
+  $("btnFound").classList.add("hidden");
+  $("scanMsg").textContent = "Préparation de la photo…";
+  $("scanBar").style.width = "0";
+
+  const bmp = await loadBitmap(file);
+  const W0 = bmp.width, H0 = bmp.height;
+  const maxSide = 1600, k = Math.min(1, maxSide / Math.max(W0, H0));
+  const W = Math.round(W0*k), H = Math.round(H0*k);
+  const cv = $("canvas"); cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d");
+  ctx.drawImage(bmp, 0, 0, W, H);
+  const base = ctx.getImageData(0, 0, W, H); // photo d'origine, pour redessiner
+  const clean = document.createElement("canvas"); // copie propre, jamais dessinée par-dessus
+  clean.width = W; clean.height = H; clean.getContext("2d").drawImage(cv, 0, 0);
+
+  // Découpe en cases qui se chevauchent
+  const n = parseInt($("grid").value, 10);
+  const tw = Math.round(W / n * 1.35), th = Math.round(H / n * 1.35);
+  const tiles = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++){
+    tiles.push({ x: Math.round(c * (W - tw) / (n - 1)), y: Math.round(r * (H - th) / (n - 1)), w: tw, h: th });
+  }
+
+  const hits = [];
+  let done = 0, errors = 0;
+  const queue = tiles.slice();
+  const worker = async () => {
+    while (queue.length && my === scanId){
+      const t = queue.shift();
+      try {
+        const m = await identifyTile(clean, t);
+        if (m) hits.push(m);
+      } catch (e) { errors++; }
+      done++;
+      $("scanBar").style.width = (100*done/tiles.length) + "%";
+      $("scanMsg").textContent = `Analyse ${done}/${tiles.length}… ${hits.length} candidate(s)`;
+      draw(ctx, base, hits);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  if (my !== scanId) return;
+
+  const merged = mergeHits(hits);
+  draw(ctx, base, merged);
+  if (errors === tiles.length){
+    $("scanMsg").innerHTML = '<span class="err">Impossible de joindre le service de reconnaissance. Réessaie dans un instant.</span>';
+  } else if (merged.length){
+    $("scanMsg").textContent = `${merged.length} endroit(s) probable(s), entouré(s) en rose.`;
+    $("btnFound").classList.remove("hidden");
+  } else {
+    $("scanMsg").textContent = "Aucune correspondance. Essaie de mieux étaler les pièces, un autre découpage, ou une meilleure lumière.";
+  }
+}
+
+// Envoie une case à Brickognize ; renvoie un rectangle si la pièce cherchée est parmi les 3 premiers résultats.
+async function identifyTile(cv, t){
+  const maxS = 500, s = Math.min(1, maxS / Math.max(t.w, t.h));
+  const tc = document.createElement("canvas");
+  tc.width = Math.round(t.w*s); tc.height = Math.round(t.h*s);
+  tc.getContext("2d").drawImage(cv, t.x, t.y, t.w, t.h, 0, 0, tc.width, tc.height);
+  const blob = await new Promise(r => tc.toBlob(r, "image/jpeg", 0.85));
+  const res = await fetch("/api/identify", { method: "POST", body: blob });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const j = await res.json();
+  const items = (j.items || []).slice(0, 3);
+  const hit = items.find(it => current.alt.includes(String(it.id).toLowerCase()));
+  if (!hit) return null;
+  let rect = { x: t.x, y: t.y, w: t.w, h: t.h };
+  const b = j.bounding_box;
+  if (b && b.image_width && b.image_height && b.right > b.left){
+    const fx = t.w / b.image_width, fy = t.h / b.image_height;
+    rect = { x: t.x + b.left*fx, y: t.y + b.upper*fy, w: (b.right-b.left)*fx, h: (b.lower-b.upper)*fy };
+  }
+  return { ...rect, score: hit.score || 0 };
+}
+
+// Fusionne les rectangles qui se recouvrent (la même pièce apparaît dans plusieurs cases)
+function mergeHits(hits){
+  const out = [];
+  for (const h of hits.sort((a,b) => b.score - a.score)){
+    const cx = h.x + h.w/2, cy = h.y + h.h/2;
+    if (!out.some(o => cx > o.x && cx < o.x+o.w && cy > o.y && cy < o.y+o.h)) out.push(h);
+  }
+  return out;
+}
+
+function draw(ctx, base, hits){
+  ctx.putImageData(base, 0, 0);
+  const W = ctx.canvas.width, lw = Math.max(4, W/160);
+  for (const h of mergeHits(hits.slice())){
+    ctx.save();
+    ctx.lineWidth = lw; ctx.strokeStyle = "#e6007e";
+    ctx.shadowColor = "rgba(230,0,126,.9)"; ctx.shadowBlur = lw*3;
+    ctx.strokeRect(h.x, h.y, h.w, h.h);
+    ctx.restore();
+  }
+}
+
+/* ---------- Démarrage ---------- */
+if (state && state.parts) openList(); else show("screenSet");
+</script>
+</body>
+</html>
